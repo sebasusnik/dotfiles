@@ -29,6 +29,10 @@ vim.opt.tabstop = 4
 vim.opt.shiftwidth = 4
 vim.opt.expandtab = true
 
+-- Server de TypeScript: true usa el nativo de TypeScript 7 (liviano).
+-- Con false vuelve typescript-tools, que pesa cerca de 1 GB pero tiene más refactors.
+vim.g.typescript_native = true
+
 -- Large file handler: deshabilitar features pesadas para archivos > 500KB
 vim.api.nvim_create_autocmd("BufReadPre", {
     callback = function(ev)

@@ -182,6 +182,17 @@ function M.detect_by_path(input)
   return result
 end
 
+-- Versión mayor de un paquete de npm vista desde path, y la carpeta donde está.
+-- Sube por los node_modules como hace Node. nil si no está instalado.
+function M.package_major(name, path)
+  local pkg = vim.fs.find("node_modules/" .. name .. "/package.json", { path = path, upward = true })[1]
+  if not pkg then return nil end
+  local ok, data = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(pkg), "\n"))
+  end)
+  return ok and tonumber((data.version or ""):match("^(%d+)")) or nil, vim.fs.dirname(pkg)
+end
+
 function M.detect(bufnr)
   return M.detect_by_path(bufnr)
 end

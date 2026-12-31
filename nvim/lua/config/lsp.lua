@@ -10,8 +10,13 @@ local cmpcfg = require("config.cmp")
 mason.setup()
 
 mason_lspconfig.setup({
-  ensure_installed = { "biome", "eslint", "lua_ls", "tailwindcss" }
+  ensure_installed = { "biome", "eslint", "lua_ls", "tailwindcss" },
+  -- Mason prende todo lo que tenga instalado. Estos no: TypeScript lo decide
+  -- config/typescript.lua (uno solo por archivo).
+  automatic_enable = { exclude = { "ts_ls", "vtsls", "tsgo" } },
 })
+
+require("config.typescript").setup(cmpcfg.capabilities)
 
 -- Tailwind LSP (with cn/cva/clsx support for shadcn/ui)
 vim.lsp.config("tailwindcss", {
@@ -116,16 +121,6 @@ vim.lsp.enable("biome")
 
 local eslint_default = vim.lsp.config.eslint
 
--- Versión mayor de ESLint instalada en el proyecto (nil si no se encuentra)
-local function eslint_major(root_dir)
-  local pkg = vim.fs.find("node_modules/eslint/package.json", { path = root_dir, upward = true })[1]
-  if not pkg then return nil end
-  local ok, data = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(pkg), "\n"))
-  end)
-  return ok and tonumber((data.version or ""):match("^(%d+)")) or nil
-end
-
 vim.lsp.config("eslint", {
   capabilities = cmpcfg.capabilities,
   settings = { format = false },
@@ -138,7 +133,7 @@ vim.lsp.config("eslint", {
     eslint_default.before_init(params, config)
     -- Desde ESLint 9 la clase ESLint ya usa flat config. El modo "experimental"
     -- pide FlatESLint, que ESLint 10 eliminó, y el server falla.
-    if (eslint_major(config.root_dir) or 0) >= 9 then
+    if (tools.package_major("eslint", config.root_dir) or 0) >= 9 then
       config.settings.useESLintClass = true
       config.settings.experimental = { useFlatConfig = false }
     end

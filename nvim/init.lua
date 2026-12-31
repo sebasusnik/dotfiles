@@ -71,14 +71,11 @@ require("lazy").setup({
     { "williamboman/mason-lspconfig.nvim" },
     { "neovim/nvim-lspconfig" },
     {
+        -- Solo se carga si no hay TypeScript 7 (ver config/typescript.lua)
         "pmizio/typescript-tools.nvim",
         dependencies = { "nvim-lua/plenary.nvim", "neovim/nvim-lspconfig" },
-        ft = { "javascript", "javascriptreact", "typescript", "typescriptreact" },
-        config = function()
-            require("typescript-tools").setup({
-                capabilities = require("config.cmp").capabilities,
-            })
-        end,
+        lazy = true,
+        config = function() require("config.typescript").setup_typescript_tools() end,
     },
     { "nvim-lua/plenary.nvim" },
 
@@ -269,6 +266,7 @@ require("lazy").setup({
 -- ============================================
 require("config.project_tools")
 require("config.cmp")
+require("config.typescript")
 -- Defer LSP setup to the first buffer so mason-lspconfig.setup(), vim.lsp.config()
 -- and vim.lsp.enable() don't run during startup before any file is opened.
 vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
