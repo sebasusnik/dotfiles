@@ -1,0 +1,391 @@
+#!/usr/bin/env bash
+# wt-clean: muestra los worktrees del repo y ofrece borrar los que ya no aportan nada.
+#
+# Solo ofrece los que están limpios y cuyos commits ya están en la rama principal.
+# Ante la duda, se queda. Nunca usa --force ni "git branch -D".
+#
+# Tiene que andar con el bash 3.2 y las herramientas BSD de macOS: sin arrays
+# asociativos, mapfile, readlink -f, sort -z ni opciones largas de GNU.
+
+set -u
+# Si viene de un hook de git, estas variables apuntarían siempre al mismo repo
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
+
+usage() {
+    cat <<'EOF'
+Uso: wt-clean [--dry-run] [--yes]
+
+Lista los worktrees del repo actual y ofrece borrar los que están limpios
+y ya mergeados. Pregunta por cada uno.
+
+  -n, --dry-run   solo mostrar, no borrar ni preguntar
+  -y, --yes       borrar todos los que se pueden, sin preguntar
+  -h, --help      esta ayuda
+EOF
+}
+
+DRY_RUN=false
+YES=false
+for arg in "$@"; do
+    case "$arg" in
+        -n|--dry-run) DRY_RUN=true ;;
+        -y|--yes)     YES=true ;;
+        -h|--help)    usage; exit 0 ;;
+        *)            echo "Opción desconocida: $arg" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+GREEN='' YELLOW='' BLUE='' DIM='' NC=''
+if [ -t 1 ]; then
+    GREEN=$'\033[0;32m' YELLOW=$'\033[1;33m' BLUE=$'\033[0;34m' DIM=$'\033[2m' NC=$'\033[0m'
+fi
+
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    echo "Esto no es un repo de git" >&2
+    exit 1
+fi
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/wt-clean.XXXXXX") || exit 1
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 130' INT TERM
+
+# ============================================
+# Helpers
+# ============================================
+
+# Path real, sin symlinks (en macOS /tmp es /private/tmp)
+real_path() { (cd "$1" 2>/dev/null && pwd -P); }
+
+# git sin tocar el index: acá puede haber un agente trabajando
+git_ro() { git --no-optional-locks "$@"; }
+
+human_size() { # KB -> texto
+    local kb=$1
+    if   [ "$kb" -ge 1048576 ]; then echo "$((kb / 1048576)).$((kb % 1048576 * 10 / 1048576)) GB"
+    elif [ "$kb" -ge 1024 ];    then echo "$((kb / 1024)) MB"
+    else echo "$kb KB"
+    fi
+}
+
+human_age() { # fecha en segundos -> texto
+    local secs=$(( $(date +%s) - $1 ))
+    if   [ "$secs" -ge 86400 ]; then echo "hace $((secs / 86400)) d"
+    elif [ "$secs" -ge 3600 ];  then echo "hace $((secs / 3600)) h"
+    else echo "hace $((secs / 60)) min"
+    fi
+}
+
+# ============================================
+# Rama principal
+# ============================================
+# Un commit cuenta como mergeado si está en la del remoto o en la local
+DEFAULT_BRANCH=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+DEFAULT_BRANCH=${DEFAULT_BRANCH#origin/}
+if [ -z "$DEFAULT_BRANCH" ]; then
+    for name in main master; do
+        if git show-ref --verify --quiet "refs/remotes/origin/$name" ||
+           git show-ref --verify --quiet "refs/heads/$name"; then
+            DEFAULT_BRANCH=$name
+            break
+        fi
+    done
+fi
+DEFAULT_REFS=""
+for ref in "refs/remotes/origin/$DEFAULT_BRANCH" "refs/heads/$DEFAULT_BRANCH"; do
+    if [ -n "$DEFAULT_BRANCH" ] && git show-ref --verify --quiet "$ref"; then
+        DEFAULT_REFS="$DEFAULT_REFS $ref"
+    fi
+done
+if [ -z "$DEFAULT_REFS" ]; then
+    echo "No encontré la rama principal (origin/HEAD, main o master), no puedo saber qué está mergeado" >&2
+    exit 1
+fi
+
+# ¿La rama entró con squash o rebase? Compara el contenido de los cambios, no los
+# commits. Si alguien los tocó al mergear no coinciden, y el worktree se queda.
+merged_by_content() { # ref head
+    local ref=$1 head=$2 base id
+    base=$(git merge-base "$ref" "$head" 2>/dev/null) || return 1
+    # git compara los binarios solo por nombre: no alcanza para estar seguro
+    git diff-tree -r --numstat "$base" "$head" | grep -q '^-' && return 1
+    # Rebase: cada commit tiene su gemelo en la rama principal
+    if [ "$(git rev-list --merges --count "$base..$head")" -eq 0 ] &&
+       ! git cherry "$ref" "$head" | grep -q '^+'; then
+        return 0
+    fi
+    # Squash: un solo commit tiene la suma de todos los cambios
+    id=$(git diff-tree -r -p "$base" "$head" | git patch-id --stable | cut -d' ' -f1)
+    [ -n "$id" ] || return 1
+    git rev-list --no-merges "$base..$ref" | git diff-tree --stdin -r -p |
+        git patch-id --stable | cut -d' ' -f1 | grep -qx "$id"
+}
+
+# ============================================
+# Procesos parados en cada carpeta
+# ============================================
+# Un proceso por línea en $TMP/procs: "nombre (pid)<tab>carpeta"
+PROCS_KNOWN=true
+list_processes() {
+    if [ -d /proc/self/cwd ]; then
+        local dir cwd name
+        for dir in /proc/[0-9]*; do
+            cwd=$(readlink "$dir/cwd" 2>/dev/null) || continue
+            name=""
+            read -r name 2>/dev/null < "$dir/comm"
+            printf '%s (%s)\t%s\n' "$name" "${dir#/proc/}" "$cwd"
+        done
+    elif command -v lsof >/dev/null 2>&1; then
+        lsof -w -a -d cwd -F pcn 2>/dev/null | awk '
+            /^p/ { pid = substr($0, 2) }
+            /^c/ { name = substr($0, 2) }
+            /^n/ { printf "%s (%s)\t%s\n", name, pid, substr($0, 2) }'
+    else
+        return 1
+    fi
+}
+
+process_in() { # carpeta -> nombre del primer proceso parado ahí adentro
+    DIR=$1 awk -F '\t' '
+        $2 == ENVIRON["DIR"] || index($2, ENVIRON["DIR"] "/") == 1 { print $1; exit }' "$TMP/procs"
+}
+
+# ============================================
+# Lista de worktrees
+# ============================================
+COUNT=0
+WT_PATH=() WT_REAL=() WT_BRANCH=() WT_LOCKED=() WT_PRUNABLE=()
+
+while IFS= read -r line; do
+    case "$line" in
+        "worktree "*)
+            WT_PATH[COUNT]=${line#worktree }
+            WT_REAL[COUNT]=$(real_path "${WT_PATH[COUNT]}")
+            WT_BRANCH[COUNT]="" WT_LOCKED[COUNT]="" WT_PRUNABLE[COUNT]=""
+            COUNT=$((COUNT + 1)) ;;
+        "branch refs/heads/"*) WT_BRANCH[COUNT-1]=${line#branch refs/heads/} ;;
+        locked*)               WT_LOCKED[COUNT-1]=${line#locked}; WT_LOCKED[COUNT-1]="bloqueado${WT_LOCKED[COUNT-1]:+:${WT_LOCKED[COUNT-1]}}" ;;
+        "prunable "*)          WT_PRUNABLE[COUNT-1]=${line#prunable } ;;
+    esac
+done < <(git worktree list --porcelain)
+
+# git siempre pone primero el checkout principal
+MAIN=${WT_PATH[0]}
+CURRENT=$(git rev-parse --show-toplevel 2>/dev/null)
+CURRENT=$(real_path "${CURRENT:-/nonexistent}")
+
+if [ "$COUNT" -le 1 ]; then
+    echo "Este repo no tiene worktrees además del principal"
+    exit 0
+fi
+
+# ============================================
+# Estado de un worktree
+# ============================================
+# Deja en STATE lo que se ve y en KEEP por qué no se puede borrar (vacío = se puede)
+STATE="" KEEP="" HOW=""
+
+add_state() { STATE="${STATE:+$STATE, }$1"; }
+add_keep()  { KEEP="${KEEP:+$KEEP, }$1"; }
+
+inspect() { # indice
+    local i=$1 path=${WT_PATH[$1]} branch=${WT_BRANCH[$1]}
+    local real head git_dir changes n j ref proc hidden
+    STATE="" KEEP="" HOW=""
+
+    [ -n "${WT_LOCKED[i]}" ] && add_keep "${WT_LOCKED[i]}"
+    real=$(real_path "$path")
+    if [ -z "$real" ]; then
+        add_keep "no encuentro la carpeta"
+        return
+    fi
+    [ "$real" = "$CURRENT" ] && add_keep "estás parado acá"
+
+    # Se vuelve a leer: entre la lista y la confirmación pudo cambiar
+    head=$(git -C "$path" rev-parse --verify --quiet HEAD)
+    git_dir=$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)
+    if [ -z "$head" ] || [ -z "$git_dir" ]; then
+        add_keep "no tiene commits o no se puede leer"
+        return
+    fi
+    if [ "$(git -C "$path" symbolic-ref --quiet --short HEAD)" != "$branch" ]; then
+        add_keep "cambió de rama recién"
+    fi
+    [ "$branch" = "$DEFAULT_BRANCH" ] && add_keep "es la rama principal"
+
+    # Limpio o no
+    if ! changes=$(git_ro -C "$path" status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null); then
+        add_keep "git status falló"
+    elif [ -n "$changes" ]; then
+        n=$(printf '%s\n' "$changes" | wc -l | tr -d ' ')
+        add_keep "cambios sin commitear: $n"
+    else
+        add_state "limpio"
+    fi
+    # Archivos marcados para que git no avise si cambian
+    hidden='^[a-z]'
+    [ "$(git -C "$path" config --bool core.sparseCheckout)" = true ] || hidden='^[a-zS]'
+    git_ro -C "$path" ls-files -v | grep -q "$hidden" &&
+        add_keep "tiene archivos con assume-unchanged o skip-worktree"
+    for n in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+        [ -e "$git_dir/$n" ] && add_keep "tiene un merge, rebase o bisect a medias" && break
+    done
+    [ -d "$git_dir/modules" ] && add_keep "tiene submódulos"
+
+    # Mergeado o no
+    for ref in $DEFAULT_REFS; do
+        git merge-base --is-ancestor "$head" "$ref" && HOW="mergeado" && break
+    done
+    # Sin rama no: al borrar el worktree nada más apuntaría a esos commits
+    if [ -z "$HOW" ] && [ -n "$branch" ]; then
+        for ref in $DEFAULT_REFS; do
+            merged_by_content "$ref" "$head" && HOW="mergeado con squash o rebase" && break
+        done
+    fi
+    if [ "$HOW" = mergeado ] && [ -n "$branch" ] &&
+       [ "$(git reflog show "refs/heads/$branch" 2>/dev/null | wc -l)" -eq 1 ]; then
+        HOW="recién creado, sin commits propios"
+    fi
+    if [ -n "$HOW" ]; then
+        add_state "$HOW"
+    else
+        # shellcheck disable=SC2086  # son varios refs separados por espacios
+        add_keep "commits sin mergear: $(git rev-list --count "$head" --not $DEFAULT_REFS)"
+    fi
+    if [ -n "$(git remote)" ]; then
+        n=$(git rev-list --count "$head" --not --remotes)
+        [ "$n" -gt 0 ] && add_state "commits sin pushear: $n"
+    fi
+
+    # Borrar esta carpeta se llevaría puesto al worktree de adentro
+    j=0
+    while [ "$j" -lt "$COUNT" ]; do
+        case "${WT_REAL[j]}" in
+            "$real"/*) add_keep "tiene otro worktree adentro"; break ;;
+        esac
+        j=$((j + 1))
+    done
+
+    proc=$(process_in "$real")
+    [ -n "$proc" ] && add_keep "en uso por $proc"
+}
+
+# Avisa qué archivos ignorados por git se pierden: git no los cuenta como cambios
+REGENERABLE='(^|/)((node_modules|dist|build|out|target|coverage|\.next|\.turbo|\.cache|\.pio|__pycache__|\.venv)/|\.DS_Store$|[^/]*\.(log|tsbuildinfo)$)'
+warn_ignored() { # path
+    local n dirs
+    git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard |
+        grep -vE "$REGENERABLE" > "$TMP/ignored"
+    n=$(wc -l < "$TMP/ignored" | tr -d ' ')
+    if [ "$n" -gt 0 ]; then
+        echo "${YELLOW}    Ojo, se pierden estos archivos ignorados por git:${NC}"
+        # Los .env primero, por si la lista se corta
+        { grep -E '(^|/)\.env' "$TMP/ignored"; grep -vE '(^|/)\.env' "$TMP/ignored"; } |
+            head -n 30 | sed 's/^/      /'
+        [ "$n" -gt 30 ] && echo "      y $((n - 30)) más"
+    fi
+    dirs=$(git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard \
+               --directory --no-empty-directory | grep -E "$REGENERABLE" | tr '\n' ' ')
+    [ -n "$dirs" ] && echo "${DIM}    También se borra, pero se regenera: $dirs${NC}"
+    return 0
+}
+
+# ============================================
+# Mostrar
+# ============================================
+list_processes > "$TMP/procs" || PROCS_KNOWN=false
+
+# du es lo más lento: uno por worktree, todos a la vez
+i=1
+while [ "$i" -lt "$COUNT" ]; do
+    [ -d "${WT_PATH[i]}" ] && { du -sk "${WT_PATH[i]}" 2>/dev/null | cut -f1 > "$TMP/size.$i" & }
+    i=$((i + 1))
+done
+wait
+
+echo "${BLUE}$MAIN${NC}  (rama principal: $DEFAULT_BRANCH)"
+echo ""
+
+CANDIDATES=""
+ORPHANS=0
+TOTAL_KB=0
+i=1
+while [ "$i" -lt "$COUNT" ]; do
+    path=${WT_PATH[i]} short=${WT_PATH[i]#"$MAIN/"}
+    if [ -n "${WT_PRUNABLE[i]}" ] && [ ! -d "$path" ]; then
+        echo "${YELLOW}huérfano${NC}  $short"
+        echo "          ${WT_PRUNABLE[i]}"
+        ORPHANS=$((ORPHANS + 1))
+        i=$((i + 1))
+        continue
+    fi
+
+    inspect "$i"
+    kb=$(cat "$TMP/size.$i" 2>/dev/null)
+    age=$(git -C "$path" log -1 --format=%ct 2>/dev/null)
+    info="$(human_size "${kb:-0}")${age:+, último commit $(human_age "$age")}"
+    if [ -z "$KEEP" ]; then
+        echo "${GREEN}se puede${NC}  ${WT_BRANCH[i]:-(sin rama)}  ${DIM}$info${NC}"
+        CANDIDATES="$CANDIDATES $i"
+        TOTAL_KB=$((TOTAL_KB + ${kb:-0}))
+    else
+        echo "se queda  ${WT_BRANCH[i]:-(sin rama)}  ${DIM}$info${NC}"
+    fi
+    echo "          $short"
+    echo "          ${KEEP}${KEEP:+${STATE:+, }}${STATE}"
+    i=$((i + 1))
+done
+echo ""
+
+[ "$ORPHANS" -gt 0 ] && echo "Registros de carpetas que ya no existen: $ORPHANS. Se limpian con: git worktree prune"
+$PROCS_KNOWN || echo "${YELLOW}No pude ver qué procesos están abiertos: fijate que no haya un agente trabajando${NC}"
+
+if [ -z "$CANDIDATES" ]; then
+    echo "No hay ningún worktree para borrar"
+    exit 0
+fi
+echo "Borrando los que se puede se liberan hasta $(human_size "$TOTAL_KB")"
+$DRY_RUN && echo "(--dry-run: no se borra nada)"
+
+# ============================================
+# Borrar
+# ============================================
+FAILED=0
+for i in $CANDIDATES; do
+    path=${WT_PATH[i]} branch=${WT_BRANCH[i]}
+    echo ""
+    echo "${GREEN}${branch:-(sin rama)}${NC}  ${path#"$MAIN/"}"
+    warn_ignored "$path"
+    $DRY_RUN && continue
+
+    if ! $YES; then
+        # Sin nadie que conteste (stdin cerrado) la respuesta es no
+        read -r -p "    ¿Borrar este worktree? [y/N/q] " reply || { echo ""; break; }
+        case "$reply" in
+            y|Y|s|S) ;;
+            q|Q)     break ;;
+            *)       echo "    Se queda"; continue ;;
+        esac
+    fi
+
+    # Mientras se decidía, un agente pudo haber empezado a trabajar ahí
+    list_processes > "$TMP/procs"
+    inspect "$i"
+    if [ -n "$KEEP" ]; then
+        echo "${YELLOW}    Cambió recién, se queda: $KEEP${NC}"
+        continue
+    fi
+
+    if ! git -C "$MAIN" worktree remove "$path"; then
+        echo "${YELLOW}    git no lo quiso borrar, se queda${NC}"
+        FAILED=1
+        continue
+    fi
+    echo "${GREEN}    ✓${NC} Worktree borrado"
+    [ -n "$branch" ] || continue
+    if git -C "$MAIN" branch -d "$branch" >/dev/null 2>&1; then
+        echo "${GREEN}    ✓${NC} Rama $branch borrada"
+    else
+        echo "    La rama $branch queda, con sus commits ($HOW, pero git no la da por mergeada desde acá)"
+    fi
+done
+exit "$FAILED"
