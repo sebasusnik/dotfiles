@@ -19,7 +19,7 @@ Lista los worktrees del repo actual y ofrece borrar los que están limpios
 y ya mergeados. Pregunta por cada uno.
 
   -n, --dry-run   solo mostrar, no borrar ni preguntar
-  -y, --yes       borrar todos los que se pueden, sin preguntar
+  -y, --yes       borrar sin preguntar (menos los recién creados)
   -h, --help      esta ayuda
 EOF
 }
@@ -374,6 +374,15 @@ for i in $CANDIDATES; do
         echo "${YELLOW}    Cambió recién, se queda: $KEEP${NC}"
         continue
     fi
+
+    # Puede ser de un agente que todavía no editó nada: sin preguntar, no se toca
+    case "$HOW" in
+        "recién creado"*)
+            if $YES; then
+                echo "    Se queda: recién creado, borralo sin --yes si no lo usás"
+                continue
+            fi ;;
+    esac
 
     if ! git -C "$MAIN" worktree remove "$path"; then
         echo "${YELLOW}    git no lo quiso borrar, se queda${NC}"
