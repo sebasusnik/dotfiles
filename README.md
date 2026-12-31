@@ -568,7 +568,7 @@ Agents that run in `.claude/worktrees/` leave a full copy of the repo each. To h
 ```bash
 wt-clean            # list and ask, one by one
 wt-clean --dry-run  # only list
-wt-clean --yes      # delete everything that is safe to delete, without asking
+wt-clean --yes      # delete everything that is safe to delete, without asking (keeps brand new ones)
 ```
 
 `wt-clean` only offers worktrees with no uncommitted changes whose commits are already in the default
