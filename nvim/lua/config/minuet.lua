@@ -9,13 +9,37 @@ local ai_model = os.getenv("AI_MODEL_PLUS")
 local ai_url = os.getenv("AI_BASE_URL")
 local ai_key_value = os.getenv("AI_API_KEY_PLUS")
 
--- Validate required environment variables
+-- Sin credenciales, Minuet queda apagado sin molestar en cada arranque
 if not ai_model or not ai_url or not ai_key_value then
-  vim.notify(
-    "Missing AI config! Set AI_MODEL_PLUS, AI_BASE_URL, and AI_API_KEY_PLUS in ~/.zshenv",
-    vim.log.levels.ERROR
-  )
   return
+end
+
+-- Archivos que nunca se mandan al proveedor de AI, ni activando Minuet a mano
+local function is_sensitive(bufnr)
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":t"):lower()
+  return name:match("%.env") ~= nil
+    or name:match("%.pem$") ~= nil
+    or name:match("%.key$") ~= nil
+    or name:match("^id_") ~= nil
+    or name:match("secret") ~= nil
+    or name:match("credential") ~= nil
+    or name == ".npmrc"
+    or name == ".netrc"
+    or name == ".zshenv"
+end
+
+-- Pedir una sugerencia a mano (Alt-] / Alt-[) no pasa por enable_predicates,
+-- así que el mismo filtro se aplica acá
+local action = require("minuet.virtualtext").action
+for _, name in ipairs({ "next", "prev" }) do
+  local original = action[name]
+  action[name] = function()
+    if is_sensitive(vim.api.nvim_get_current_buf()) then
+      vim.notify("Minuet: archivo sensible, no se envía a la AI", vim.log.levels.WARN)
+      return
+    end
+    original()
+  end
 end
 
 require("minuet").setup({
@@ -35,10 +59,15 @@ require("minuet").setup({
       },
     },
   },
+  -- Si devuelve false, no hay sugerencias automáticas
+  enable_predicates = {
+    function() return not is_sensitive(vim.api.nvim_get_current_buf()) end,
+  },
   -- Enable virtual text mode (inline ghost text like Copilot)
   virtualtext = {
-    -- Auto-trigger for all filetypes (use {'*'} for all, or specify like {'python', 'lua'})
-    auto_trigger_ft = { '*' },
+    -- Apagado por defecto: cada sugerencia manda el contenido del archivo al
+    -- proveedor. Se activa por buffer con <leader>at o <leader>ae.
+    auto_trigger_ft = {},
     keymap = {
       accept = '<Tab>',           -- Accept whole completion
       accept_line = '<A-a>',      -- Accept one line (Alt-a)

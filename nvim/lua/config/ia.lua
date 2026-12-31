@@ -334,9 +334,10 @@ end, { desc = 'Buscar palabra' })
 -- Enviar cambios git del archivo actual
 vim.keymap.set('n', '<leader>ag', function()
   local file = vim.fn.expand('%')
-  local diff = vim.fn.system('git diff ' .. file)
+  -- Lista en vez de string: sin shell, los paths con () o [] funcionan
+  local diff = vim.fn.system({ 'git', 'diff', '--', file })
   if diff == '' then
-    diff = vim.fn.system('git diff --cached ' .. file)
+    diff = vim.fn.system({ 'git', 'diff', '--cached', '--', file })
   end
   if diff == '' then
     print("⚠️  No hay cambios git en este archivo")

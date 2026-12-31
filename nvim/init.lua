@@ -28,8 +28,6 @@ vim.opt.rtp:prepend(lazypath)
 -- 3) PLUGINS
 -- ============================================
 require("lazy").setup({
-    rocks = { hererocks = false }, -- usar luarocks del sistema (brew install luarocks)
-
     -- ======================
     -- Navegación / archivos
     -- ======================
@@ -51,7 +49,7 @@ require("lazy").setup({
     },
 
     -- ======================
-    -- Markdown / imágenes
+    -- Markdown
     -- ======================
     {
         "iamcco/markdown-preview.nvim",
@@ -59,14 +57,8 @@ require("lazy").setup({
         ft = { "markdown" },
         build = function() vim.fn["mkdp#util#install"]() end,
         keys = {
-            { "<leader>mp", "<cmd>MarkdownPreviewToggle<cr>", desc = "Markdown preview" },
+            { "<leader>M", "<cmd>MarkdownPreviewToggle<cr>", desc = "Markdown preview" },
         },
-    },
-    {
-        "3rd/image.nvim",
-        ft = { "markdown" }, -- solo se usa para imágenes inline en markdown
-        build = "luarocks --lua-version=5.1 install magick",
-        config = function() require("config.image") end,
     },
 
     -- ======================
@@ -103,10 +95,9 @@ require("lazy").setup({
     { "rafamadriz/friendly-snippets" },
 
     -- ======================
-    -- Formatter / Linter
+    -- Formatter (el linting lo hacen los LSP de ESLint y Biome)
     -- ======================
     { "stevearc/conform.nvim" },
-    { "mfussenegger/nvim-lint" },
 
     -- ======================
     -- UI
@@ -116,18 +107,10 @@ require("lazy").setup({
         "zaldih/themery.nvim",
         config = function() require("config.themery") end,
     },
-    { "catppuccin/nvim",                  name = "catppuccin",  lazy = true },
-    { "rose-pine/neovim",                 name = "rose-pine",   lazy = true },
-    { "folke/tokyonight.nvim",            lazy = true },
-    { "rebelot/kanagawa.nvim",            lazy = true },
-    { "EdenEast/nightfox.nvim",           lazy = true },
-    { "ellisonleao/gruvbox.nvim",         lazy = true },
-    { "Mofiqul/dracula.nvim",             lazy = true },
-    { "navarasu/onedark.nvim",            lazy = true },
-    { "sainnhe/everforest",               lazy = true },
-    { "projekt0n/github-nvim-theme",      lazy = true },
-    { "bluz71/vim-moonfly-colors",        name = "moonfly",     lazy = true },
-    { "nyoom-engineering/oxocarbon.nvim", lazy = true },
+    { "catppuccin/nvim",       name = "catppuccin", lazy = true },
+    { "rose-pine/neovim",      name = "rose-pine",  lazy = true },
+    { "folke/tokyonight.nvim", lazy = true },
+    { "rebelot/kanagawa.nvim", lazy = true },
 
     -- ======================
     -- Treesitter
@@ -191,7 +174,8 @@ require("lazy").setup({
         dependencies = { "nvim-lua/plenary.nvim" },
         cmd = "LazyGit",
         keys = {
-            { "<leader>gg", "<cmd>LazyGit<cr>", desc = "LazyGit" },
+            -- No usar <leader>g…: haría esperar a <leader>g (live grep)
+            { "<leader>G", "<cmd>LazyGit<cr>", desc = "LazyGit" },
         },
     },
 
@@ -213,20 +197,6 @@ require("lazy").setup({
         dependencies = { "nvim-lua/plenary.nvim" },
         config = function() require("todo-comments").setup({ signs = false }) end,
     },
-    {
-        "RRethy/vim-illuminate",
-        event = "BufReadPre",
-        config = function()
-            require("illuminate").configure({ delay = 200, providers = { "lsp", "treesitter", "regex" } })
-        end,
-    },
-    {
-        "norcalli/nvim-colorizer.lua",
-        event = "BufReadPre",
-        config = function()
-            require("colorizer").setup({ "*" }, { RGB = true, RRGGBB = true, names = false, css = true })
-        end,
-    },
     { "roobert/tailwindcss-colorizer-cmp.nvim", event = "InsertEnter" },
     {
         "lukas-reineke/indent-blankline.nvim",
@@ -239,8 +209,8 @@ require("lazy").setup({
         dependencies = { "nvim-tree/nvim-web-devicons" },
         cmd = "Trouble",
         keys = {
-            { "<leader>dl", "<cmd>Trouble diagnostics toggle<cr>",             desc = "Trouble (project)" },
-            { "<leader>dL", "<cmd>Trouble diagnostics toggle filter.buf=0<cr>", desc = "Trouble (buffer)" },
+            { "<leader>l", "<cmd>Trouble diagnostics toggle<cr>",              desc = "Trouble (project)" },
+            { "<leader>L", "<cmd>Trouble diagnostics toggle filter.buf=0<cr>", desc = "Trouble (buffer)" },
         },
         config = function()
             require("trouble").setup({ use_diagnostic_signs = true })
@@ -258,19 +228,9 @@ require("lazy").setup({
     -- UI extras
     -- ======================
     {
-        "petertriho/nvim-scrollbar",
-        event = "BufReadPre",
-        config = function() require("config.scrollbar") end,
-    },
-    {
         "folke/zen-mode.nvim",
         cmd = "ZenMode",
         config = function() require("config.zen") end,
-    },
-    {
-        "nvimtools/hydra.nvim",
-        event = "VeryLazy",
-        config = function() require("config.hydra") end,
     },
     {
         "folke/which-key.nvim",
@@ -300,7 +260,8 @@ require("lazy").setup({
         lazy = false,
         config = function() require("config.session") end,
     },
-
+}, {
+    rocks = { enabled = false }, -- ningún plugin necesita luarocks
 })
 
 -- ============================================
@@ -308,18 +269,18 @@ require("lazy").setup({
 -- ============================================
 require("config.project_tools")
 require("config.cmp")
--- Defer LSP setup to BufReadPre so mason-lspconfig.setup(), vim.lsp.config()
+-- Defer LSP setup to the first buffer so mason-lspconfig.setup(), vim.lsp.config()
 -- and vim.lsp.enable() don't run during startup before any file is opened.
-vim.api.nvim_create_autocmd("BufReadPre", {
+vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     once = true,
     callback = function() require("config.lsp") end,
 })
 require("config.formatting")
-require("config.lint")
 require("config.snippets")
 require("config.ui")
 require("config.ia")
 require("config.filetypes")
+require("config.sticky")
 
 vim.defer_fn(function()
     local ok = pcall(require, "config.textobjects")
