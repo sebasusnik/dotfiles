@@ -7,8 +7,13 @@ local diffview = require("diffview")
 
 diffview.setup({
   keymaps = {
-    -- Solo sirve para resolver conflictos y taparía el <leader>ca del LSP
-    view = { { "n", "<leader>ca", false } },
+    view = {
+      -- Solo sirve para resolver conflictos y taparía el <leader>ca del LSP
+      { "n", "<leader>ca", false },
+      -- En el resto de la config ]c salta entre clases; acá, entre cambios
+      { "n", "]c", "<Cmd>normal! ]c<CR>", { desc = "Siguiente cambio" } },
+      { "n", "[c", "<Cmd>normal! [c<CR>", { desc = "Cambio anterior" } },
+    },
   },
 })
 
