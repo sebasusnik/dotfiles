@@ -34,11 +34,14 @@ require("telescope").setup({
       "--glob=!node_modules/",
       "--glob=!dist/",
       "--glob=!build/",
+      "--glob=!**/.claude/worktrees/",
     },
   },
   pickers = {
     find_files = {
-      hidden = true,
+      -- Los worktrees de los agentes son copias del repo: cada archivo saldría repetido.
+      -- El glob se compara desde la carpeta actual, así que adentro de uno busca normal.
+      find_command = { "rg", "--files", "--hidden", "--color=never", "--glob=!**/.claude/worktrees/" },
       previewer = false,
     },
     live_grep = {

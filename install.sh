@@ -76,6 +76,7 @@ restore_backups() {
         "$HOME/.zshrc"
         "$HOME/.config/ohmyposh"
         "$HOME/.gitconfig"
+        "$HOME/.gitignore_global"
     )
 
     if [ "$OS" = "macos" ]; then
@@ -416,6 +417,12 @@ echo ""
 
 # Symlink para .gitconfig
 create_symlink "$DOTFILES_DIR/git/.gitconfig" "$HOME/.gitconfig"
+
+# Archivos ignorados en todos los repos
+create_symlink "$DOTFILES_DIR/git/.gitignore_global" "$HOME/.gitignore_global"
+if grep -qvE '^#|^$|settings\.local\.json' "${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore" 2>/dev/null; then
+    echo -e "${YELLOW}⚠️  git ya no lee ~/.config/git/ignore. Si tenías reglas propias, pasalas a ~/.gitignore_global${NC}"
+fi
 
 # Configurar credenciales de git
 if [ -f "$HOME/.gitconfig-local" ]; then

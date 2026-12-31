@@ -1,5 +1,9 @@
 # This is Git's per-user configuration file.
 # Info personal se carga desde ~/.gitconfig-local (no versionado)
 
+# Va antes del include para que ~/.gitconfig-local lo pueda cambiar
+[core]
+	excludesFile = ~/.gitignore_global
+
 [include]
 	path = ~/.gitconfig-local
