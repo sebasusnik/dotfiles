@@ -122,6 +122,20 @@ eval "$(rbenv init -)"
 # DEV ENVIRONMENT - NVIM + OPENCODE
 # ============================================
 
+# Nombre para la sesión de tmux: la carpeta actual o, adentro de un worktree,
+# repo-worktree (dos repos pueden tener worktrees con el mismo nombre)
+_dev_project_name() {
+    local name="$(basename "$PWD")" own common
+    own="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+    common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+    # En un worktree la carpeta de git propia no es la del repo
+    if [ "$own" != "$common" ]; then
+        common="${common%/.git}" # /ruta/repo/.git -> repo
+        name="$(basename "${common%.git}")-$(basename "$(git rev-parse --show-toplevel)")"
+    fi
+    echo "$name" | tr -cs 'a-zA-Z0-9' '-' | sed 's/-$//'
+}
+
 # Alias principal: matar sesión existente si hay, crear nueva
 # Función dev: inicia tmux con nvim + AI
 # Uso: dev           → usa opencode (default)
@@ -136,55 +150,59 @@ dev() {
         opencode|open|oc) ai_cmd="opencode" ;;
     esac
 
-    # Session name per project, derived from current directory
+    # Session name per project, derived from current directory.
+    # tmux takes a prefix as a match, so "-t =name" is needed: without it,
+    # dev-repo would open dev-repo-worktree
     local project_name session_name
-    project_name="$(basename "$PWD" | tr -cs 'a-zA-Z0-9' '-' | sed 's/-$//')"
+    project_name="$(_dev_project_name)"
     session_name="dev-$project_name"
 
-    if ! tmux has-session -t "$session_name" 2>/dev/null; then
+    if ! tmux has-session -t "=$session_name" 2>/dev/null; then
         echo "🚀 Iniciando dev session '$session_name' con $ai_cmd..."
+        # -l con %: con -p, tmux 3.4 (Ubuntu 24.04) falla y no abre el panel del AI
         tmux new-session -d -s "$session_name" -n "$project_name" \; \
             send-keys "nvim ." C-m \; \
-            split-window -h -p 40 \; \
+            split-window -h -l 40% \; \
             send-keys "$ai_cmd" C-m \; \
             select-pane -t 0 \; \
-            split-window -v -p 30 \; \
+            split-window -v -l 30% \; \
             select-pane -t 0
     else
         echo "📎 Volviendo a sesión existente '$session_name'..."
     fi
 
     # Store project name as session variable (tmux set-titles will use it)
-    tmux set-option -t "$session_name" @project_name "$project_name"
+    tmux set-option -t "=$session_name:" @project_name "$project_name"
 
     # Use switch-client when inside tmux to avoid nesting
     if [ -n "$TMUX" ]; then
-        tmux switch-client -t "$session_name"
+        tmux switch-client -t "=$session_name"
     else
         # Set Ghostty title immediately (before tmux's set-titles kicks in)
         printf '\033]2;%s\a' "$project_name"
-        tmux attach-session -t "$session_name"
+        tmux attach-session -t "=$session_name"
     fi
 }
 
 # Re-attach to this project's session
 dev-attach() {
     local project_name session_name
-    project_name="$(basename "$PWD" | tr -cs 'a-zA-Z0-9' '-' | sed 's/-$//')"
+    project_name="$(_dev_project_name)"
     session_name="dev-$project_name"
     if [ -n "$TMUX" ]; then
-        tmux switch-client -t "$session_name" 2>/dev/null || { echo "No hay sesión dev para '$(basename "$PWD")'"; return 1; }
+        tmux switch-client -t "=$session_name" 2>/dev/null || { echo "No hay sesión dev para '$project_name'"; return 1; }
     else
-        tmux attach -t "$session_name" 2>/dev/null || { echo "No hay sesión dev para '$(basename "$PWD")'"; return 1; }
+        tmux attach -t "=$session_name" 2>/dev/null || { echo "No hay sesión dev para '$project_name'"; return 1; }
     fi
 }
 
 # Kill this project's session
 dev-kill() {
     local session_name
-    session_name="dev-$(basename "$PWD" | tr -cs 'a-zA-Z0-9' '-' | sed 's/-$//')"
-    tmux kill-session -t "$session_name" 2>/dev/null
-    echo "✓ Sesión '$session_name' cerrada"
+    session_name="dev-$(_dev_project_name)"
+    tmux kill-session -t "=$session_name" 2>/dev/null \
+        && echo "✓ Sesión '$session_name' cerrada" \
+        || echo "No hay sesión dev '$session_name'"
 }
 
 # Ver sesiones activas
