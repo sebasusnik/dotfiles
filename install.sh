@@ -76,6 +76,7 @@ restore_backups() {
         "$HOME/.zshrc"
         "$HOME/.config/ohmyposh"
         "$HOME/.gitconfig"
+        "$HOME/.gitignore_global"
     )
 
     if [ "$OS" = "macos" ]; then
@@ -151,7 +152,7 @@ echo ""
 
 # Lista de dependencias a verificar (node se llama nodejs en apt)
 if [ "$OS" = "macos" ]; then
-    DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:node" "git:git" "luarocks:luarocks" "magick:imagemagick")
+    DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:node" "git:git")
 else
     DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:nodejs" "git:git")
 fi
@@ -395,6 +396,10 @@ create_symlink "$DOTFILES_DIR/shell/.zshrc" "$HOME/.zshrc"
 # Oh My Posh
 create_symlink "$DOTFILES_DIR/ohmyposh" "$HOME/.config/ohmyposh"
 
+# Scripts propios
+mkdir -p "$HOME/.local/bin"
+create_symlink "$DOTFILES_DIR/bin/wt-clean" "$HOME/.local/bin/wt-clean"
+
 # Ghostty (only if installed)
 if [ "$OS" = "macos" ] && [ -d "/Applications/Ghostty.app" ]; then
     mkdir -p "$HOME/Library/Application Support/com.mitchellh.ghostty"
@@ -416,6 +421,12 @@ echo ""
 
 # Symlink para .gitconfig
 create_symlink "$DOTFILES_DIR/git/.gitconfig" "$HOME/.gitconfig"
+
+# Archivos ignorados en todos los repos
+create_symlink "$DOTFILES_DIR/git/.gitignore_global" "$HOME/.gitignore_global"
+if grep -qvE '^#|^$|settings\.local\.json' "${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore" 2>/dev/null; then
+    echo -e "${YELLOW}⚠️  git ya no lee ~/.config/git/ignore. Si tenías reglas propias, pasalas a ~/.gitignore_global${NC}"
+fi
 
 # Configurar credenciales de git
 if [ -f "$HOME/.gitconfig-local" ]; then
@@ -517,8 +528,26 @@ else
     read -p "¿Instalar TypeScript globalmente? (y/n) " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        npm install -g typescript
+        npm install -g typescript@5  # la 7 ya no trae tsserver
         echo -e "${GREEN}✓${NC} TypeScript instalado"
+    fi
+fi
+
+# TypeScript 7 para Neovim: server nativo, usa mucha menos memoria que tsserver.
+# Va en una carpeta propia y no toca el typescript global.
+TS7_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/ts7"
+if [ -f "$TS7_DIR/node_modules/typescript/bin/tsc" ]; then
+    echo -e "${GREEN}✓${NC} TypeScript 7 para Neovim instalado"
+elif command -v npm &> /dev/null; then
+    echo -e "${YELLOW}✗${NC} TypeScript 7 para Neovim no encontrado"
+    read -p "¿Instalar TypeScript 7 para Neovim? (recomendado, usa menos memoria) (y/n) " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        if npm install --no-audit --no-fund --prefix "$TS7_DIR" typescript@7; then
+            echo -e "${GREEN}✓${NC} TypeScript 7 instalado en $TS7_DIR"
+        else
+            echo -e "${YELLOW}⚠️  No se pudo instalar. Más tarde, desde Neovim: :TsNativeInstall${NC}"
+        fi
     fi
 fi
 
@@ -718,7 +747,7 @@ read -p "¿Instalar plugins de Neovim ahora? (y/n) " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo "📦 Instalando plugins de Neovim..."
-    nvim --headless "+Lazy! sync" +qa
+    nvim --headless "+Lazy! restore" +qa
     echo -e "${GREEN}✓${NC} Plugins instalados"
 fi
 
@@ -758,7 +787,7 @@ echo ""
 echo "Pasos siguientes:"
 echo "  1. Reinicia tu terminal o ejecuta: source ~/.zshrc"
 echo "  2. Abre Neovim y verifica la configuración: :checkhealth"
-echo "  3. Si no instalaste TypeScript: npm install -g typescript"
+echo "  3. Si no instalaste TypeScript: npm install -g typescript@5"
 echo "  4. Si no tienes Claude Code: npm install -g @anthropic-ai/claude-code"
 echo ""
 echo "Comandos útiles:"
@@ -766,6 +795,7 @@ echo "  - nvim: Abrir Neovim"
 echo "  - tmux: Iniciar Tmux"
 echo "  - dev: Iniciar workspace con nvim + opencode"
 echo "  - dev claude: Iniciar workspace con nvim + claude"
+echo "  - wt-clean: Ver los worktrees y borrar los que ya están mergeados"
 echo ""
 echo "Comandos AI (requieren AI_API_KEY_LITE en ~/.zshenv):"
 echo "  - cmd 'descripción': Obtener comando de shell"
@@ -776,12 +806,12 @@ echo "Atajos Neovim — Minuet (ghost text AI):"
 echo "  - Tab:        Aceptar sugerencia"
 echo "  - Shift-Tab:  Descartar sugerencia"
 echo "  - Alt-a:      Aceptar solo una línea"
-echo "  - <leader>ae: Habilitar Minuet"
+echo "  - <leader>ae: Habilitar Minuet (apagado por defecto)"
 echo "  - <leader>am: Cambiar modelo AI"
 echo ""
 echo "Atajos Neovim — OpenCode/Claude (tmux):"
 echo "  - <leader>aa: Enviar archivo a AI"
 echo "  - <leader>af: Enviar función a AI"
 echo "  - <leader>ac: Enviar selección visual a AI"
-echo "  - <leader>ad: Enviar git diff a AI"
+echo "  - <leader>ag: Enviar git diff a AI"
 echo ""

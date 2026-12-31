@@ -1,0 +1,9 @@
+# Ignorados en todos los repos (core.excludesFile en .gitconfig)
+
+# Worktrees de los agentes: son copias enteras del repo. Sin esto aparecen
+# repetidos en cada búsqueda y git los muestra como archivos nuevos.
+.claude/worktrees/
+
+# Permisos locales de Claude Code. Él lo anota en ~/.config/git/ignore, que git
+# deja de leer cuando hay un core.excludesFile.
+**/.claude/settings.local.json

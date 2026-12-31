@@ -2,6 +2,7 @@ local mason = require("mason")
 local mason_lspconfig = require("mason-lspconfig")
 local tools = require("config.project_tools")
 local cmpcfg = require("config.cmp")
+local languages = require("config.languages")
 
 -- ============================================================
 -- Mason
@@ -10,8 +11,14 @@ local cmpcfg = require("config.cmp")
 mason.setup()
 
 mason_lspconfig.setup({
-  ensure_installed = { "biome", "eslint", "lua_ls", "tailwindcss" }
+  ensure_installed = vim.list_extend({ "biome", "eslint", "lua_ls", "tailwindcss" }, languages.mason_servers()),
+  -- Mason prende todo lo que tenga instalado. Estos no: TypeScript lo decide
+  -- config/typescript.lua (uno solo por archivo) y rust-analyzer viene de rustup.
+  automatic_enable = { exclude = { "ts_ls", "vtsls", "tsgo", "rust_analyzer" } },
 })
+
+require("config.typescript").setup(cmpcfg.capabilities)
+languages.setup(cmpcfg.capabilities)
 
 -- Tailwind LSP (with cn/cva/clsx support for shadcn/ui)
 vim.lsp.config("tailwindcss", {
@@ -49,11 +56,6 @@ vim.lsp.config("lua_ls", {
 })
 vim.lsp.enable("lua_ls")
 
--- ⚠️ IMPORTANTE:
--- Desactivamos eslint por defecto.
--- Solo lo activamos si el proyecto realmente lo necesita.
-vim.lsp.enable("eslint", false)
-
 -- ============================================================
 -- Keymaps comunes — aplican a TODOS los LSP via LspAttach
 -- ============================================================
@@ -77,56 +79,66 @@ vim.api.nvim_create_autocmd("LspAttach", {
 })
 
 -- ============================================================
+-- Resaltar las otras apariciones del símbolo bajo el cursor
+-- ============================================================
+-- Aparece al dejar quieto el cursor (updatetime) y se borra al moverlo.
+
+local reference_group = vim.api.nvim_create_augroup("LspReferences", { clear = true })
+
+vim.api.nvim_create_autocmd("LspAttach", {
+  group = reference_group,
+  callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or not client:supports_method("textDocument/documentHighlight", args.buf) then return end
+    -- Con varios servers en el mismo buffer alcanza con registrarlo una vez
+    if vim.b[args.buf].lsp_references then return end
+    vim.b[args.buf].lsp_references = true
+
+    vim.api.nvim_create_autocmd("CursorHold", {
+      group = reference_group,
+      buffer = args.buf,
+      callback = function()
+        local method = "textDocument/documentHighlight"
+        if #vim.lsp.get_clients({ bufnr = args.buf, method = method }) > 0 then
+          vim.lsp.buf.document_highlight()
+        end
+      end,
+    })
+    vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave" }, {
+      group = reference_group,
+      buffer = args.buf,
+      callback = vim.lsp.buf.clear_references,
+    })
+  end,
+})
+
+-- ============================================================
 -- Biome / ESLint (mutuamente excluyentes)
 -- ============================================================
+-- Los dos quedan habilitados y cada uno decide por proyecto en su root_dir.
+-- Prender y apagar servers globalmente rompía los proyectos ya abiertos.
 
-local function stop_client(bufnr, name)
-  for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
-    if client.name == name then
-      client.stop()
-    end
-  end
-end
+vim.lsp.config("biome", { capabilities = cmpcfg.capabilities })
+vim.lsp.enable("biome")
 
--- Track which servers have been fully configured so we don't call
--- vim.lsp.config() + vim.lsp.enable() on every JS/TS buffer open.
-local _server_initialized = {}
-local function enable_server(server_name)
-  if _server_initialized[server_name] then return end
-  _server_initialized[server_name] = true
-  local cfg = { capabilities = cmpcfg.capabilities }
-  if server_name == "eslint" then
-    cfg.settings = { format = false }
-  end
-  vim.lsp.config(server_name, cfg)
-  vim.lsp.enable(server_name, true)
-end
+local eslint_default = vim.lsp.config.eslint
 
-vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
-  callback = function(args)
-    local ft = vim.bo[args.buf].filetype
-
-    if not (
-      ft == "javascript"
-      or ft == "javascriptreact"
-      or ft == "typescript"
-      or ft == "typescriptreact"
-    ) then
-      return
-    end
-
-    local det = tools.detect(args.buf)
-
-    if det.use_biome then
-      -- Proyecto usa Biome → ESLint apagado
-      stop_client(args.buf, "eslint")
-      vim.lsp.enable("eslint", false)
-      enable_server("biome")
-
-    elseif det.use_eslint then
-      -- Proyecto usa ESLint → lo habilitamos
-      vim.lsp.enable("eslint", true)
-      enable_server("eslint")
+vim.lsp.config("eslint", {
+  capabilities = cmpcfg.capabilities,
+  settings = { format = false },
+  root_dir = function(bufnr, on_dir)
+    -- Si el proyecto usa Biome, ESLint no arranca
+    if tools.detect(bufnr).use_biome then return end
+    eslint_default.root_dir(bufnr, on_dir)
+  end,
+  before_init = function(params, config)
+    eslint_default.before_init(params, config)
+    -- Desde ESLint 9 la clase ESLint ya usa flat config. El modo "experimental"
+    -- pide FlatESLint, que ESLint 10 eliminó, y el server falla.
+    if (tools.package_major("eslint", config.root_dir) or 0) >= 9 then
+      config.settings.useESLintClass = true
+      config.settings.experimental = { useFlatConfig = false }
     end
   end,
 })
+vim.lsp.enable("eslint")
