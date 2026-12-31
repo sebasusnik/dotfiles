@@ -32,6 +32,13 @@ local function _refresh_git()
     })
 end
 vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained", "BufWritePost" }, { callback = _refresh_git })
+-- Al cambiar de carpeta (otro worktree) los datos de antes no sirven
+vim.api.nvim_create_autocmd("DirChanged", {
+    callback = function()
+        _git_last_refresh = 0
+        _refresh_git()
+    end,
+})
 
 -- Dynamic winbar: filename + line count + diagnostics (per-window)
 local _no_winbar_ft = { "neo-tree", "lazy", "mason", "help", "qf", "TelescopePrompt" }

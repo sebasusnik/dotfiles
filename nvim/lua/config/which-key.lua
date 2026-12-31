@@ -39,6 +39,7 @@ require("which-key").add({
   { "<leader>n",        desc = "Declarations (sticky)",  icon = { icon = "󰜮", color = "azure" } },
   { "<leader>G",        desc = "LazyGit",                icon = { icon = "", color = "orange" } },
   { "<leader>D",        desc = "Branch diff (open/close)", icon = { icon = "󰦓", color = "orange" } },
+  { "<leader>W",        desc = "Switch worktree",        icon = { icon = "󰙅", color = "cyan" } },
   { "<leader>e",        desc = "Toggle Neo-tree",        icon = { icon = "󰙅", color = "green" } },
   { "<leader>z",        desc = "Zen Mode",               icon = { icon = "󱅻", color = "grey" } },
   { "<leader>q",        desc = "Close file",             icon = { icon = "󰅖", color = "red" } },

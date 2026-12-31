@@ -287,6 +287,7 @@ require("config.ui")
 require("config.ia")
 require("config.filetypes")
 require("config.sticky")
+require("config.worktrees")
 
 vim.defer_fn(function()
     local ok = pcall(require, "config.textobjects")
