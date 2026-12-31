@@ -9,7 +9,7 @@ vim.api.nvim_create_autocmd("FileType", {
   pattern = {
     "typescript", "typescriptreact", "javascript", "javascriptreact",
     "json", "jsonc", "css", "scss", "html", "yaml", "toml",
-    "bash", "sh", "zsh", "python", "rust", "go",
+    "bash", "sh", "zsh", "python", "rust", "go", "c", "cpp",
   },
   callback = function(ev)
     pcall(vim.treesitter.start, ev.buf)

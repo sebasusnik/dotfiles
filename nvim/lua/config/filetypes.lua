@@ -4,6 +4,7 @@
 -- ============================================
 
 vim.filetype.add({
+    extension = { ino = "cpp" }, -- los sketches de Arduino son C++
     pattern = {
         [".*tailwind.*%.css"] = "scss",
         [".*%.css"]           = "css",

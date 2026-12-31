@@ -2,6 +2,7 @@ local mason = require("mason")
 local mason_lspconfig = require("mason-lspconfig")
 local tools = require("config.project_tools")
 local cmpcfg = require("config.cmp")
+local languages = require("config.languages")
 
 -- ============================================================
 -- Mason
@@ -10,13 +11,14 @@ local cmpcfg = require("config.cmp")
 mason.setup()
 
 mason_lspconfig.setup({
-  ensure_installed = { "biome", "eslint", "lua_ls", "tailwindcss" },
+  ensure_installed = vim.list_extend({ "biome", "eslint", "lua_ls", "tailwindcss" }, languages.mason_servers()),
   -- Mason prende todo lo que tenga instalado. Estos no: TypeScript lo decide
-  -- config/typescript.lua (uno solo por archivo).
-  automatic_enable = { exclude = { "ts_ls", "vtsls", "tsgo" } },
+  -- config/typescript.lua (uno solo por archivo) y rust-analyzer viene de rustup.
+  automatic_enable = { exclude = { "ts_ls", "vtsls", "tsgo", "rust_analyzer" } },
 })
 
 require("config.typescript").setup(cmpcfg.capabilities)
+languages.setup(cmpcfg.capabilities)
 
 -- Tailwind LSP (with cn/cva/clsx support for shadcn/ui)
 vim.lsp.config("tailwindcss", {
