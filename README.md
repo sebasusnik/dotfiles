@@ -218,7 +218,7 @@ EOF
 
 6. **Install TypeScript globally** (if you didn't before)
 ```bash
-npm install -g typescript
+npm install -g typescript@5  # v7 no longer ships tsserver
 ```
 
 7. **Migrate Claude Code to local installation** (recommended)
@@ -289,7 +289,7 @@ source ~/.zshrc
 #### 6. Install TypeScript globally (for LSP)
 
 ```bash
-npm install -g typescript
+npm install -g typescript@5  # v7 no longer ships tsserver
 ```
 
 </details>
@@ -374,7 +374,7 @@ require("lazy").setup({
 which tsserver
 
 # If not, install:
-npm install -g typescript
+npm install -g typescript@5  # v7 no longer ships tsserver
 
 # Then restart Neovim
 ```
@@ -509,7 +509,7 @@ See [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md) for all shortcuts, but the most u
 - `<Space>ac` - Send visual selection to AI
 - `<Space>af` - Send current function to AI
 - `<Space>aa` - Send entire file to AI
-- `<Space>ad` - Send git diff to AI
+- `<Space>ag` - Send git diff to AI
 
 ### Tmux copy mode:
 

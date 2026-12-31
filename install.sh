@@ -151,7 +151,7 @@ echo ""
 
 # Lista de dependencias a verificar (node se llama nodejs en apt)
 if [ "$OS" = "macos" ]; then
-    DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:node" "git:git" "luarocks:luarocks" "magick:imagemagick")
+    DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:node" "git:git")
 else
     DEPS_TO_CHECK=("nvim:neovim" "tmux:tmux" "rg:ripgrep" "node:nodejs" "git:git")
 fi
@@ -517,7 +517,7 @@ else
     read -p "¿Instalar TypeScript globalmente? (y/n) " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        npm install -g typescript
+        npm install -g typescript@5  # la 7 ya no trae tsserver
         echo -e "${GREEN}✓${NC} TypeScript instalado"
     fi
 fi
@@ -718,7 +718,7 @@ read -p "¿Instalar plugins de Neovim ahora? (y/n) " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo "📦 Instalando plugins de Neovim..."
-    nvim --headless "+Lazy! sync" +qa
+    nvim --headless "+Lazy! restore" +qa
     echo -e "${GREEN}✓${NC} Plugins instalados"
 fi
 
@@ -758,7 +758,7 @@ echo ""
 echo "Pasos siguientes:"
 echo "  1. Reinicia tu terminal o ejecuta: source ~/.zshrc"
 echo "  2. Abre Neovim y verifica la configuración: :checkhealth"
-echo "  3. Si no instalaste TypeScript: npm install -g typescript"
+echo "  3. Si no instalaste TypeScript: npm install -g typescript@5"
 echo "  4. Si no tienes Claude Code: npm install -g @anthropic-ai/claude-code"
 echo ""
 echo "Comandos útiles:"
@@ -776,12 +776,12 @@ echo "Atajos Neovim — Minuet (ghost text AI):"
 echo "  - Tab:        Aceptar sugerencia"
 echo "  - Shift-Tab:  Descartar sugerencia"
 echo "  - Alt-a:      Aceptar solo una línea"
-echo "  - <leader>ae: Habilitar Minuet"
+echo "  - <leader>ae: Habilitar Minuet (apagado por defecto)"
 echo "  - <leader>am: Cambiar modelo AI"
 echo ""
 echo "Atajos Neovim — OpenCode/Claude (tmux):"
 echo "  - <leader>aa: Enviar archivo a AI"
 echo "  - <leader>af: Enviar función a AI"
 echo "  - <leader>ac: Enviar selección visual a AI"
-echo "  - <leader>ad: Enviar git diff a AI"
+echo "  - <leader>ag: Enviar git diff a AI"
 echo ""

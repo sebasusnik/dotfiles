@@ -23,6 +23,7 @@ o               Toggle folder expand/collapse
 <leader>/       Search in current file
 <leader>b       Search open buffers
 <leader>*       Search word under cursor in project
+<leader>O       Open current file with the system app
 
 Inside Telescope:
 <Esc>           Close
@@ -109,16 +110,17 @@ Send code to AI tool running in the right tmux pane:
 <leader>ac      Send visual selection
 <leader>aa      Send entire file
 <leader>af      Send function/type/enum where cursor is ⭐
-<leader>at      Send type/interface where cursor is (obsolete, use af)
 <leader>al      Send specific lines (prompts for range)
-<leader>ad      Send git diff of file
+<leader>ag      Send git diff of file
 <leader>ao      Send project structure
 ```
 
 **Note:** `<leader>af` is now smart - automatically detects if you're in a function, type, interface or enum!
 
 ### Inline AI: Minuet (ghost text completions)
-Ghost text suggestions while you type, powered by AI:
+Ghost text suggestions powered by AI. **Off by default**: every suggestion sends the
+file's content to the AI provider. Turn it on per buffer, or ask for one with `<A-]>`.
+Files like `.env*`, `*.pem`, `*.key` or `*secret*` are never sent.
 ```
 <Tab>           Accept full suggestion (insert mode)
 <S-Tab>         Dismiss suggestion
@@ -126,8 +128,9 @@ Ghost text suggestions while you type, powered by AI:
 <A-[>           Previous suggestion
 <A-]>           Next suggestion
 
-<leader>ae      Enable Minuet
-<leader>at      Toggle Minuet on/off
+<leader>ae      Enable Minuet in this buffer
+<leader>ad      Disable Minuet in this buffer
+<leader>at      Toggle Minuet in this buffer
 <leader>am      Change AI model interactively
 ```
 
@@ -178,7 +181,7 @@ va/             Select comment
 
 ### Navigation between declarations (Sticky Mode 🔥)
 ```
-<leader>n + ] / [   Navigate declarations: functions, types, variables, etc.
+<leader>n + j / k   Navigate declarations: functions, types, variables, etc.
 <Esc>               Exit sticky mode
 ```
 
@@ -194,12 +197,6 @@ va/             Select comment
 ]a / [a         Next/previous parameter
 ```
 
-### Swap (Exchange)
-```
-<leader>sn      Swap with next parameter
-<leader>sp      Swap with previous parameter
-```
-
 ## 📝 LSP (Language Server)
 
 ### Code navigation
@@ -210,13 +207,15 @@ K               Hover (documentation)
 <leader>ca      Code actions
 ```
 
-## 🔍 Visual Selection
+### Diagnostics
+```
+<leader>d       Show diagnostic under cursor
+]d / [d         Next/previous diagnostic
+<leader>l       List project diagnostics (Trouble)
+<leader>L       List buffer diagnostics (Trouble)
+```
 
-### Incremental (Treesitter)
-```
-<CR>            Start/expand selection
-<BS>            Shrink selection
-```
+## 🔍 Visual Selection
 
 ### Useful
 ```
@@ -247,8 +246,7 @@ gv              Restore last visual selection
 
 ### Option 3: Direct
 ```
-<leader>af      Send function directly (without selecting)
-<leader>at      Send type/interface directly
+<leader>af      Send function/type/interface directly (without selecting)
 ```
 
 ## 🎨 Visual Feedback
@@ -265,6 +263,11 @@ gv              Restore last visual selection
 <leader>hp      Preview change
 <leader>hs      Stage change
 <leader>hr      Reset change (discard)
+```
+
+### In Neovim (LazyGit)
+```
+<leader>G       Open LazyGit
 ```
 
 ### In terminal (native git)
@@ -426,6 +429,8 @@ k               Move line/selection up (repeat without Space)
 
 ## 📋 Tips
 
+- `<leader>f` and `<leader>g` must stay free of longer mappings (`<leader>fx`, `<leader>gg`...):
+  Neovim would wait a full second before opening the picker
 - `<leader>` = `Space`
 - Textobjects work in visual mode (`v`) and operator-pending (`d`, `y`, `c`)
 - Examples: `daf` (delete function), `yaf` (yank function), `cif` (change inner function)
