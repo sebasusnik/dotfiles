@@ -300,9 +300,9 @@ npm install -g typescript@5  # v7 no longer ships tsserver
 
 #### General
 - `<Space>` - Leader key
-- `<Space>w` - Save
-- `<Space>q` - Quit
-- `<Space>x` - Save and quit
+- `<Space>q` - Close current file
+- `<Space><Space>` - Toggle between the last 2 files
+- `:w` / `:q` - Save / quit
 
 #### Navigation
 - `<Space>e` - Toggle Neo-tree (native git colors)

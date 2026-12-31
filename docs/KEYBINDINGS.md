@@ -48,6 +48,20 @@ yss"         Surround entire line with "
 S"           Surround visual selection with " (visual mode)
 ```
 
+### Jump (flash.nvim)
+```
+s{chars}     Jump to any visible match
+S            Select by syntax node (normal mode)
+```
+
+### Format and replace
+```
+<leader>p    Format file (Biome or Prettier, detected per project)
+<leader>sr   Search & replace in project (Spectre)
+<leader>sw   Search & replace word under cursor
+```
+Formatting also runs on save.
+
 ### Comments (gcc / gc)
 ```
 gcc          Toggle comment on current line
@@ -55,6 +69,13 @@ gc           Toggle comment on selection (visual mode)
 gcap         Toggle comment on paragraph
 ```
 Note: JSX/TSX-aware — uses `{/* */}` inside JSX, `//` elsewhere.
+
+### View
+```
+<leader>M    Markdown preview in the browser
+<leader>z    Zen mode
+<leader>th   Theme browser
+```
 
 ### Sessions (persistence.nvim)
 ```
@@ -110,6 +131,7 @@ Send code to AI tool running in the right tmux pane:
 <leader>ac      Send visual selection
 <leader>aa      Send entire file
 <leader>af      Send function/type/enum where cursor is ⭐
+<leader>ay      Send type/interface/enum where cursor is
 <leader>al      Send specific lines (prompts for range)
 <leader>ag      Send git diff of file
 <leader>ao      Send project structure
