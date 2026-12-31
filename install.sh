@@ -396,6 +396,10 @@ create_symlink "$DOTFILES_DIR/shell/.zshrc" "$HOME/.zshrc"
 # Oh My Posh
 create_symlink "$DOTFILES_DIR/ohmyposh" "$HOME/.config/ohmyposh"
 
+# Scripts propios
+mkdir -p "$HOME/.local/bin"
+create_symlink "$DOTFILES_DIR/bin/wt-clean" "$HOME/.local/bin/wt-clean"
+
 # Ghostty (only if installed)
 if [ "$OS" = "macos" ] && [ -d "/Applications/Ghostty.app" ]; then
     mkdir -p "$HOME/Library/Application Support/com.mitchellh.ghostty"
@@ -526,6 +530,24 @@ else
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         npm install -g typescript@5  # la 7 ya no trae tsserver
         echo -e "${GREEN}✓${NC} TypeScript instalado"
+    fi
+fi
+
+# TypeScript 7 para Neovim: server nativo, usa mucha menos memoria que tsserver.
+# Va en una carpeta propia y no toca el typescript global.
+TS7_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/ts7"
+if [ -f "$TS7_DIR/node_modules/typescript/bin/tsc" ]; then
+    echo -e "${GREEN}✓${NC} TypeScript 7 para Neovim instalado"
+elif command -v npm &> /dev/null; then
+    echo -e "${YELLOW}✗${NC} TypeScript 7 para Neovim no encontrado"
+    read -p "¿Instalar TypeScript 7 para Neovim? (recomendado, usa menos memoria) (y/n) " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        if npm install --no-audit --no-fund --prefix "$TS7_DIR" typescript@7; then
+            echo -e "${GREEN}✓${NC} TypeScript 7 instalado en $TS7_DIR"
+        else
+            echo -e "${YELLOW}⚠️  No se pudo instalar. Más tarde, desde Neovim: :TsNativeInstall${NC}"
+        fi
     fi
 fi
 
@@ -773,6 +795,7 @@ echo "  - nvim: Abrir Neovim"
 echo "  - tmux: Iniciar Tmux"
 echo "  - dev: Iniciar workspace con nvim + opencode"
 echo "  - dev claude: Iniciar workspace con nvim + claude"
+echo "  - wt-clean: Ver los worktrees y borrar los que ya están mergeados"
 echo ""
 echo "Comandos AI (requieren AI_API_KEY_LITE en ~/.zshenv):"
 echo "  - cmd 'descripción': Obtener comando de shell"
