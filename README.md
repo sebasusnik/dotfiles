@@ -13,13 +13,14 @@ Minimalist and zen configuration for development with Neovim, Tmux, Claude Code/
 ## ✨ Features
 
 ### Neovim
-- 🎨 LSP configured for TypeScript/JavaScript (typescript-tools)
+- 🎨 LSP for TypeScript/JavaScript (TypeScript 7 native server), Go, Rust and C/C++ (ESP32 included)
 - 🔍 Fuzzy finding with Telescope
 - 📁 File explorer with native git colors (neo-tree)
 - ✍️ Autocompletion with nvim-cmp
 - 🎯 Treesitter for syntax highlighting
 - 🔧 Formatting with conform.nvim and linting with nvim-lint
-- 🌿 Git integration with gitsigns
+- 🌿 Git integration with gitsigns, plus a full branch diff with diffview
+- 🌳 Worktree switcher (`<Space>W`) for working with several agents at once
 - 🧘 Zen mode for focus
 
 ### Tmux
@@ -216,10 +217,9 @@ EOF
 - **OpenAI**: `https://api.openai.com/v1`
 - **Any OpenAI-compatible API**
 
-6. **Install TypeScript globally** (if you didn't before)
-```bash
-npm install -g typescript@5  # v7 no longer ships tsserver
-```
+6. **Install TypeScript 7 for Neovim** (if you didn't let the script do it)
+
+Open Neovim, run `:TsNativeInstall` and restart it. See [TypeScript](#typescript) for details.
 
 7. **Migrate Claude Code to local installation** (recommended)
 ```bash
@@ -269,6 +269,14 @@ ln -sf ~/dev/dotfiles/shell/.zshrc ~/.zshrc
 
 # Oh My Posh
 ln -sf ~/dev/dotfiles/ohmyposh ~/.config/ohmyposh
+
+# Git: files ignored in every repo (agent worktrees)
+ln -sf ~/dev/dotfiles/git/.gitignore_global ~/.gitignore_global
+git config --global core.excludesFile '~/.gitignore_global'
+
+# Scripts
+mkdir -p ~/.local/bin
+ln -sf ~/dev/dotfiles/bin/wt-clean ~/.local/bin/wt-clean
 ```
 
 #### 4. Install Neovim plugins
@@ -286,11 +294,9 @@ nvim
 source ~/.zshrc
 ```
 
-#### 6. Install TypeScript globally (for LSP)
+#### 6. Install TypeScript 7 for Neovim
 
-```bash
-npm install -g typescript@5  # v7 no longer ships tsserver
-```
+Run `:TsNativeInstall` inside Neovim and restart it.
 
 </details>
 
@@ -311,6 +317,8 @@ npm install -g typescript@5  # v7 no longer ships tsserver
 - `<Space>g` - Search text (Telescope live grep)
 - `<Space>/` - Search in current file (Telescope)
 - `<Space>b` - Search open buffers (Telescope)
+- `<Space>W` - Switch to another worktree of the repo
+- `<Space>D` - Review everything the branch changed
 
 #### Neo-tree
 - `hjkl` - Navigate through the tree
@@ -319,7 +327,7 @@ npm install -g typescript@5  # v7 no longer ships tsserver
 - `h` - Close folder
 - `q` - Close Neo-tree
 
-#### LSP (in TS/JS files)
+#### LSP (TS/JS, Go, Rust, C/C++)
 - `gd` - Go to definition
 - `K` - Hover documentation
 - `<Space>rn` - Rename
@@ -343,6 +351,58 @@ npm install -g typescript@5  # v7 no longer ships tsserver
 #### Other
 - `Ctrl+A r` - Reload configuration
 - `Ctrl+D` - Close shell/pane (alternative)
+
+## 🧩 Languages
+
+Each language server starts with the first file of its language, and only if it is installed. If it is
+missing there are no errors: you just get syntax highlighting.
+
+### TypeScript
+
+Neovim uses the native server of TypeScript 7, which needs far less memory than the old one. It looks
+for it in this order:
+
+1. The project's own `typescript`, if it is version 7 or newer
+2. A private copy installed with `:TsNativeInstall` (it does not touch your global `typescript`)
+3. If neither exists, the old setup (typescript-tools, which needs `npm install -g typescript@5`)
+
+The native server does not have some refactors yet, such as "Extract to function" or "Move to file".
+If you miss them, set `vim.g.typescript_native = false` in `nvim/lua/config/options.lua`.
+
+### Go
+
+Install [Go](https://go.dev/dl/). Neovim installs `gopls` by itself the next time you open a file. For
+automatic imports on save: `:MasonInstall goimports`.
+
+### Rust
+
+Install Rust with [rustup](https://rustup.rs) and then add its language server:
+```bash
+rustup component add rust-analyzer
+```
+
+### C/C++ and ESP32
+
+Neovim installs `clangd` by itself (except on ARM Linux, where you need `sudo apt install clangd`). If
+Espressif's own clangd is installed it uses that one, because it knows their chips better. ESP-IDF brings
+it in recent versions; if yours does not have it: `idf_tools.py install esp-clang`.
+
+clangd needs a `compile_commands.json` to find the headers. Generate it once per project, and again
+when you add a library:
+```bash
+pio run -t compiledb   # PlatformIO: leaves it in the project root
+idf.py build           # ESP-IDF: leaves it in build/
+```
+
+If the first line of every file shows `Unknown argument`, those are GCC flags that clangd does not know.
+Create a `.clangd` file in the project root:
+```yaml
+CompileFlags:
+  Remove: [-mlongcalls, -fstrict-volatile-bitfields, -fno-tree-switch-conversion]
+```
+
+`.ino` files only get highlighting, because clangd cannot read them. In PlatformIO, use `src/main.cpp`
+with `#include <Arduino.h>` to get the full experience.
 
 ## 🎨 Customization
 
@@ -369,15 +429,8 @@ require("lazy").setup({
 
 ### Neovim: TypeScript LSP doesn't start
 
-```bash
-# Verify TypeScript is installed
-which tsserver
-
-# If not, install:
-npm install -g typescript@5  # v7 no longer ships tsserver
-
-# Then restart Neovim
-```
+Run `:TsNativeInstall` inside Neovim and restart it. `:checkhealth vim.lsp` shows which servers are
+running for the current file.
 
 ### Tmux: Colors don't look right
 
@@ -498,10 +551,30 @@ dev-attach  # Useful if you closed the window but the session is still active
 ```
 
 The command automatically:
-- ✅ Creates or recreates the tmux session named `dev`
+- ✅ Creates the tmux session `dev-<folder>`, or goes back to it if it exists
+- ✅ Inside a git worktree the name is `dev-<repo>-<worktree>`, so two repos never share a session
 - ✅ Starts Neovim in the main pane
 - ✅ Opens Claude Code or OpenCode in the right pane (40% width)
 - ✅ Creates a shell terminal in the bottom pane (30% height)
+
+### Working with several worktrees
+
+Agents that run in `.claude/worktrees/` leave a full copy of the repo each. To handle them:
+
+- `<Space>W` in Neovim lists them (branch, changed files, last commit) and switches to the one you pick
+- `<Space>D` shows everything that branch changed, to review it before merging
+- `wt-clean` in the terminal lists them with their size and offers to delete the ones you no longer need
+
+```bash
+wt-clean            # list and ask, one by one
+wt-clean --dry-run  # only list
+wt-clean --yes      # delete everything that is safe to delete, without asking
+```
+
+`wt-clean` only offers worktrees with no uncommitted changes whose commits are already in the default
+branch. It never touches the main checkout, the one you are in, locked ones, or one where a program is
+running. After a squash merge the folder goes but the local branch stays, and it tells you. Git-ignored files such as `.env` are lost with the folder, so it names them before asking. Run
+`git fetch` first so it knows about pull requests merged on GitHub.
 
 ### Send code to AI from Neovim:
 
@@ -532,8 +605,11 @@ dotfiles/
 │   └── lua/
 │       └── config/      # Modular configurations
 ├── ohmyposh/            # Oh My Posh configuration
+├── bin/                 # Own scripts, linked to ~/.local/bin
+│   └── wt-clean         # Deletes worktrees that are already merged
 ├── git/                 # Git configuration
-│   └── .gitconfig
+│   ├── .gitconfig
+│   └── .gitignore_global
 ├── shell/               # Shell configuration
 │   └── .zshrc
 ├── tmux/                # Tmux configuration

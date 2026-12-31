@@ -30,6 +30,19 @@ Inside Telescope:
 <C-j>           Next result
 <C-k>           Previous result
 ```
+Agent worktrees (`.claude/worktrees/`) are left out of the search, otherwise every file would show up
+once per worktree. When Neovim is inside a worktree it searches that worktree as usual.
+
+### Worktrees
+```
+<leader>W       Switch to another worktree of this repo (branch, changed files, last commit)
+<leader>D       Review everything the branch changed (see Git below)
+```
+`<leader>W` moves the whole editor: search, Neo-tree, LazyGit and the open files now point to the
+worktree you picked. If you had `src/a.ts` open, you get the `src/a.ts` of that worktree. Files from
+the previous one are closed, except those with unsaved changes. `●` marks the current worktree.
+
+To clean up old worktrees, run `wt-clean` in the terminal (see the README).
 
 ## ✏️ Editing Enhancements
 
@@ -56,11 +69,18 @@ S            Select by syntax node (normal mode)
 
 ### Format and replace
 ```
-<leader>p    Format file (Biome or Prettier, detected per project)
+<leader>p    Format file (picks the right tool, see below)
 <leader>sr   Search & replace in project (Spectre)
 <leader>sw   Search & replace word under cursor
 ```
-Formatting also runs on save.
+Formatting also runs on save:
+
+| Files | Tool |
+|---|---|
+| JS, TS, JSON | Biome or Prettier, whichever the project has configured |
+| Go | goimports if installed, otherwise gofmt |
+| Rust | rustfmt |
+| C, C++, Arduino | clang-format, only if the project has a `.clang-format` |
 
 ### Comments (gcc / gc)
 ```
@@ -232,6 +252,12 @@ K               Hover (documentation)
 Resting the cursor on a symbol highlights its other uses in the file.
 Use `*` / `#` to jump to the next/previous match of the word.
 
+These keys work the same in TypeScript, Go, Rust and C/C++.
+
+`:TsNativeInstall` installs or updates TypeScript 7, the light TypeScript server. To go back to the
+old one (heavier, with more refactors in `<leader>ca`), set `vim.g.typescript_native = false` in
+`nvim/lua/config/options.lua` and restart Neovim.
+
 ### Diagnostics
 ```
 <leader>d       Show diagnostic under cursor
@@ -294,6 +320,23 @@ gv              Restore last visual selection
 ```
 <leader>G       Open LazyGit
 ```
+
+### In Neovim (Diffview): review a whole branch
+```
+<leader>D       Open / close the branch diff
+
+Inside the diff:
+<Tab> / <S-Tab> Next / previous file
+j / k, <CR>     Move in the file list, open that file
+<leader>e       Go to the file list
+<leader>b       Show / hide the file list
+]c / [c         Next / previous change in the file
+gf              Open the file in the editor (<leader>D takes you back to the diff)
+g?              All the keys
+```
+It compares your files as they are now, saved but not committed included, with the point where the
+branch left the default branch. Files that git does not track yet show up with a `?`. The right side
+is the real file, so you can edit and save it there.
 
 ### In terminal (native git)
 ```
