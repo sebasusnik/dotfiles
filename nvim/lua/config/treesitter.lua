@@ -4,9 +4,13 @@
 -- New nvim-treesitter main branch API
 -- ============================================
 
--- Explicitly start treesitter for filetypes whose filetype name ≠ parser name
+-- La rama main no activa el highlighting sola: hay que iniciarlo por filetype
 vim.api.nvim_create_autocmd("FileType", {
-  pattern = { "typescriptreact", "javascriptreact" },
+  pattern = {
+    "typescript", "typescriptreact", "javascript", "javascriptreact",
+    "json", "jsonc", "css", "scss", "html", "yaml", "toml",
+    "bash", "sh", "zsh", "python", "rust", "go",
+  },
   callback = function(ev)
     pcall(vim.treesitter.start, ev.buf)
   end,

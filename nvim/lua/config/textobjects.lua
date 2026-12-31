@@ -94,7 +94,10 @@ local function select_node_range(node)
 
   -- Método oficial de nvim-treesitter-textobjects:
   -- 1. Entrar en visual mode linewise
-  vim.cmd('normal! V')
+  -- (si ya estamos en V, repetirla saldría del modo visual)
+  if vim.fn.mode() ~= 'V' then
+    vim.cmd('normal! V')
+  end
 
   -- 2. Mover cursor al inicio (columna 0)
   vim.api.nvim_win_set_cursor(0, {start_line, 0})
@@ -347,9 +350,3 @@ end, { desc = "Anterior función (final)" })
 vim.keymap.set("n", "[C", function()
   ts_move.goto_previous_end("@class.outer")
 end, { desc = "Anterior clase (final)" })
-
--- ============================================
--- MOVER LÍNEAS: Ahora configurado en config/hydra.lua
--- ============================================
--- Los keymaps de mover líneas están en hydra.nvim para modo "sticky":
--- <leader>m + j/k (luego solo j/k repetidamente)
