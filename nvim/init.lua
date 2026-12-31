@@ -175,6 +175,14 @@ require("lazy").setup({
             { "<leader>G", "<cmd>LazyGit<cr>", desc = "LazyGit" },
         },
     },
+    {
+        "sindrets/diffview.nvim",
+        cmd = { "DiffviewOpen", "DiffviewFileHistory" },
+        keys = {
+            { "<leader>D", function() require("config.diffview").toggle() end, desc = "Diff de la rama (abrir/cerrar)" },
+        },
+        config = function() require("config.diffview") end,
+    },
 
     -- ======================
     -- Utilidades
