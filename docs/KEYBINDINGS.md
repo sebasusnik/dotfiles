@@ -229,6 +229,9 @@ K               Hover (documentation)
 <leader>ca      Code actions
 ```
 
+Resting the cursor on a symbol highlights its other uses in the file.
+Use `*` / `#` to jump to the next/previous match of the word.
+
 ### Diagnostics
 ```
 <leader>d       Show diagnostic under cursor

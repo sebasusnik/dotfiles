@@ -72,6 +72,40 @@ vim.api.nvim_create_autocmd("LspAttach", {
 })
 
 -- ============================================================
+-- Resaltar las otras apariciones del símbolo bajo el cursor
+-- ============================================================
+-- Aparece al dejar quieto el cursor (updatetime) y se borra al moverlo.
+
+local reference_group = vim.api.nvim_create_augroup("LspReferences", { clear = true })
+
+vim.api.nvim_create_autocmd("LspAttach", {
+  group = reference_group,
+  callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or not client:supports_method("textDocument/documentHighlight", args.buf) then return end
+    -- Con varios servers en el mismo buffer alcanza con registrarlo una vez
+    if vim.b[args.buf].lsp_references then return end
+    vim.b[args.buf].lsp_references = true
+
+    vim.api.nvim_create_autocmd("CursorHold", {
+      group = reference_group,
+      buffer = args.buf,
+      callback = function()
+        local method = "textDocument/documentHighlight"
+        if #vim.lsp.get_clients({ bufnr = args.buf, method = method }) > 0 then
+          vim.lsp.buf.document_highlight()
+        end
+      end,
+    })
+    vim.api.nvim_create_autocmd({ "CursorMoved", "InsertEnter", "BufLeave" }, {
+      group = reference_group,
+      buffer = args.buf,
+      callback = vim.lsp.buf.clear_references,
+    })
+  end,
+})
+
+-- ============================================================
 -- Biome / ESLint (mutuamente excluyentes)
 -- ============================================================
 -- Los dos quedan habilitados y cada uno decide por proyecto en su root_dir.
